@@ -1,0 +1,193 @@
+name: Portafoglio 2026 V185 - Rendiconto mensile (test separato)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/PORTAFOGLIO-2026-V185-REPORT-BUILD.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Estrai e verifica sorgenti V184
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, io, pathlib, re, zipfile
+          source = pathlib.Path('.github/workflows/PORTAFOGLIO-2026-V184-SICUREZZA-BUILD.yml').read_text(encoding='utf-8')
+          match = re.search(r'encoded\s*=\s*"""([\s\S]*?)"""', source)
+          assert match, 'Archivio V184 non trovato'
+          data = base64.b64decode(''.join(match.group(1).split()), validate=True)
+          assert hashlib.sha256(data).hexdigest() == '903502c1f137510a2bfb2958c9e0e609526658838409f61f8aae699eda42b027', 'Sorgenti V184 differenti: compilazione interrotta'
+          root = pathlib.Path('android-v185')
+          with zipfile.ZipFile(io.BytesIO(data)) as archive:
+              assert archive.testzip() is None
+              for item in archive.infolist():
+                  assert not pathlib.PurePosixPath(item.filename).is_absolute() and '..' not in pathlib.PurePosixPath(item.filename).parts
+              archive.extractall(root)
+          gradle = root / 'app/build.gradle'
+          g = gradle.read_text(encoding='utf-8')
+          for old, new in [('applicationId "it.portafoglio2026.v32"', 'applicationId "it.portafoglio2026.v185.report"'), ('versionCode 184', 'versionCode 185'), ('versionName "3.4.93-v184-safety-fix"', 'versionName "3.4.94-v185-report-test"')]:
+              assert g.count(old) == 1, old
+              g = g.replace(old, new)
+          gradle.write_text(g, encoding='utf-8')
+          manifest = root / 'app/src/main/AndroidManifest.xml'
+          m = manifest.read_text(encoding='utf-8')
+          m = m.replace('android:label="Portafoglio 2026"', 'android:label="Portafoglio V185 Test"').replace('android:allowBackup="true"','android:allowBackup="false"')
+          assert m.count('</application>') == 1
+          m = m.replace('</application>', '''    <activity android:name=".MonthlyReportActivity" android:exported="false" />
+              </application>''')
+          manifest.write_text(m, encoding='utf-8')
+          main = root / 'app/src/main/java/it/portafoglio2026/v3/MainActivity.java'
+          a = main.read_text(encoding='utf-8')
+          # Il pulsante appare nella Home; il metodo originale resta invariato.
+          anchor = 'void showHome(){'
+          assert a.count(anchor) == 1, 'Home V184 non riconosciuta'
+          a = a.replace(anchor, '''void showHome(){
+                  showHomeOriginalV185();
+                  android.view.ViewGroup content = (android.view.ViewGroup)findViewById(android.R.id.content);
+                  if(content instanceof android.widget.FrameLayout){
+                      android.view.View old = content.findViewWithTag("monthly-report-v185");
+                      if(old != null && old.getParent() == content) content.removeView(old);
+                      android.widget.Button b = new android.widget.Button(this);
+                      b.setTag("monthly-report-v185");
+                      b.setText("Rendiconto V185");
+                      b.setAllCaps(false);
+                      float density = getResources().getDisplayMetrics().density;
+                      android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-2,-2,android.view.Gravity.TOP|android.view.Gravity.END);
+                      lp.topMargin = (int)(48*density); lp.rightMargin = (int)(8*density);
+                      content.addView(b,lp);
+                      b.setOnClickListener(v -> startActivity(new android.content.Intent(this, MonthlyReportActivity.class)));
+                  }
+              }
+              void showHomeOriginalV185(){''')
+          main.write_text(a, encoding='utf-8')
+          PY
+      - name: Aggiungi schermata rendiconto
+        run: |
+          cat > android-v185/app/src/main/java/it/portafoglio2026/v3/MonthlyReportActivity.java <<'JAVA'
+          package it.portafoglio2026.v3;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.database.Cursor;
+          import android.database.sqlite.SQLiteDatabase;
+          import android.widget.*;
+          import android.view.View;
+          import java.text.NumberFormat;
+          import java.util.Calendar;
+          import java.util.Locale;
+          import java.util.LinkedHashMap;
+          import java.util.Map;
+
+          public class MonthlyReportActivity extends Activity {
+              private DbHelper helper;
+              private NumberPicker month, year;
+              private LinearLayout results;
+              private final NumberFormat euro=NumberFormat.getCurrencyInstance(Locale.ITALY);
+              private final String[] months={"Gennaio","Febbraio","Marzo","Aprile","Maggio","Giugno","Luglio","Agosto","Settembre","Ottobre","Novembre","Dicembre"};
+              private static class Totals {
+                  double gross, net, tax, fees, otherTaxes;
+                  int rows, grossRows, netRows, taxRows, feeRows, otherTaxRows;
+                  Map<String,Double> categories=new LinkedHashMap<>();
+              }
+              private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+              private void line(String s, boolean heading){
+                  TextView t=new TextView(this); t.setText(s); t.setTextSize(heading?20:16);
+                  if(heading)t.setTypeface(null,android.graphics.Typeface.BOLD);
+                  t.setPadding(0,dp(8),0,dp(8)); results.addView(t);
+              }
+              @Override public void onCreate(Bundle b){
+                  super.onCreate(b);
+                  helper=new DbHelper(this);
+                  ScrollView scroll=new ScrollView(this);
+                  LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(20),dp(32),dp(20),dp(24));scroll.addView(root);
+                  Button back=new Button(this);back.setText("Torna al portafoglio");back.setOnClickListener(v->finish());root.addView(back);
+                  TextView title=new TextView(this);title.setText("Rendiconto mensile V185");title.setTextSize(25);root.addView(title);
+                  Calendar now=Calendar.getInstance();
+                  LinearLayout pick=new LinearLayout(this);pick.setOrientation(LinearLayout.HORIZONTAL);
+                  month=new NumberPicker(this);month.setMinValue(1);month.setMaxValue(12);month.setDisplayedValues(months);month.setValue(now.get(Calendar.MONTH)+1);
+                  year=new NumberPicker(this);year.setMinValue(2000);year.setMaxValue(Math.max(2100,now.get(Calendar.YEAR)));year.setValue(now.get(Calendar.YEAR));
+                  pick.addView(month,new LinearLayout.LayoutParams(0,-2,2));pick.addView(year,new LinearLayout.LayoutParams(0,-2,1));root.addView(pick);
+                  results=new LinearLayout(this);results.setOrientation(LinearLayout.VERTICAL);root.addView(results);setContentView(scroll);
+                  month.setOnValueChangedListener((p,o,n)->render());year.setOnValueChangedListener((p,o,n)->render());render();
+              }
+              private String period(int y,int m){return String.format(Locale.ROOT,"%04d-%02d",y,m);}
+              private Totals read(int y,int m){
+                  Totals t=new Totals();SQLiteDatabase d=helper.getReadableDatabase();String[] args={period(y,m)};
+                  String base=" FROM income_records i JOIN portfolios p ON p.name=i.broker WHERE p.active=1 AND substr(i.date,1,7)=?";
+                  try(Cursor c=d.rawQuery("SELECT i.category,i.gross,i.net,i.tax_rate,i.amount_mode,i.notes"+base,args)){
+                      while(c.moveToNext()){
+                          t.rows++;
+                          String cat=c.isNull(0)?"Non classificato":c.getString(0);
+                          String mode=c.isNull(4)?"LORDO":c.getString(4);
+                          String note=c.isNull(5)?"":c.getString(5).toLowerCase(Locale.ROOT);
+                          boolean incomplete=note.contains("da completare")&&(note.contains("netto")||note.contains("impost"));
+                          boolean netOnly="NETTO".equalsIgnoreCase(mode);
+                          if(!netOnly&&!c.isNull(1)){double g=c.getDouble(1);t.gross+=g;t.grossRows++;Double prev=t.categories.get(cat);t.categories.put(cat,(prev==null?0:prev)+g);}
+                          if(!incomplete&&!c.isNull(2)&&(netOnly||(!c.isNull(3)&&c.getDouble(3)>0))){t.net+=c.getDouble(2);t.netRows++;if(!netOnly&&!c.isNull(1)){t.tax+=c.getDouble(1)-c.getDouble(2);t.taxRows++;}}
+                      }
+                  }
+                  try(Cursor c=d.rawQuery("SELECT c.cost_kind,c.amount FROM cost_records c JOIN portfolios p ON p.name=c.broker WHERE p.active=1 AND substr(c.date,1,7)=?",args)){
+                      while(c.moveToNext()){if(c.isNull(0)||c.isNull(1))continue;String kind=c.getString(0);if("COMMISSIONE".equalsIgnoreCase(kind)){t.fees+=c.getDouble(1);t.feeRows++;}else if("IMPOSTA".equalsIgnoreCase(kind)){t.otherTaxes+=c.getDouble(1);t.otherTaxRows++;}}
+                  }
+                  return t;
+              }
+              private String amount(double v,int n){return n==0?"Non disponibile":euro.format(v);}
+              private void show(Totals t){
+                  line("Proventi lordi noti: "+amount(t.gross,t.grossRows),false);
+                  line("Proventi netti noti: "+amount(t.net,t.netRows),false);
+                  line("Ritenute ricavabili: "+amount(t.tax,t.taxRows),false);
+                  line("Commissioni nel registro costi: "+amount(t.fees,t.feeRows),false);
+                  line("Imposte nel registro costi: "+amount(t.otherTaxes,t.otherTaxRows),false);
+                  line("Registrazioni proventi: "+t.rows+" | Lordo noto: "+t.grossRows+" | Netto noto: "+t.netRows,false);
+                  if(t.rows==0)line("Nessun provento registrato per il periodo.",false);
+                  else if(t.grossRows<t.rows||t.netRows<t.rows)line("Dati incompleti: i totali sono parziali. Il netto non viene stimato quando non verificabile.",false);
+              }
+              private void render(){
+                  results.removeAllViews();int y=year.getValue(),m=month.getValue();int pm=m==1?12:m-1,py=m==1?y-1:y;
+                  try{
+                      Totals a=read(y,m),b=read(py,pm);
+                      line(months[m-1]+" "+y,true);show(a);
+                      if(!a.categories.isEmpty()){line("Proventi lordi per categoria",true);for(Map.Entry<String,Double> e:a.categories.entrySet())line(e.getKey()+": "+euro.format(e.getValue()),false);}
+                      line("Confronto: "+months[pm-1]+" "+py,true);show(b);
+                      if(a.rows>0&&b.rows>0&&a.netRows==a.rows&&b.netRows==b.rows){line("Variazione netta: "+euro.format(a.net-b.net),false);if(b.net>0)line(String.format(Locale.ITALY,"Variazione %%: %+.2f%%",100*(a.net-b.net)/b.net),false);}
+                      else line("Variazione netta non calcolabile con dati mancanti.",false);
+                      line("Solo portafogli attivi. Costi e ritenute sono esposti separatamente per evitare doppie sottrazioni; non costituiscono un calcolo fiscale definitivo. I proventi non misurano il rendimento totale. Questa app di test ha un archivio distinto dalla V184.",false);
+                  }catch(Exception ex){results.removeAllViews();line("Rendiconto non disponibile: "+ex.getMessage(),false);}
+              }
+              @Override protected void onDestroy(){if(helper!=null)helper.close();super.onDestroy();}
+          }
+          JAVA
+      - name: Compila APK debug separato
+        working-directory: android-v185
+        run: gradle assembleDebug --no-daemon
+      - name: Verifica pacchetto e prepara APK
+        run: |
+          APK=android-v185/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > badging-v185.txt
+          grep -F "package: name='it.portafoglio2026.v185.report' versionCode='185' versionName='3.4.94-v185-report-test'" badging-v185.txt
+          mkdir -p release-v185
+          cp "$APK" release-v185/Portafoglio2026-V185-REPORT-TEST.apk
+          (cd release-v185 && sha256sum Portafoglio2026-V185-REPORT-TEST.apk > SHA256.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Portafoglio2026-V185-REPORT-TEST-APK
+          path: release-v185/
+          if-no-files-found: error
