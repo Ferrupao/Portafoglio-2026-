@@ -1,0 +1,84 @@
+name: Portafoglio V188 - Rendimento reale annuale TEST
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/Portafoglio188.yaml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Prepara sorgenti dalla V187
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, yaml
+          source = pathlib.Path('.github/workflows/Portafoglio187.yaml').read_text()
+          steps = yaml.safe_load(source)['jobs']['build']['steps']
+          for name in ['Estrai e verifica sorgenti V184', 'Aggiungi schermata rendiconto']:
+              step = next(s for s in steps if s.get('name') == name)
+              subprocess.run(['bash','-e','-c',step['run']],check=True)
+          root=pathlib.Path('android-v187')
+          gradle=root/'app/build.gradle'
+          s=gradle.read_text().replace('it.portafoglio2026.v187.report','it.portafoglio2026.v188.report').replace('versionCode 187','versionCode 188').replace('3.4.96-v187-report-test','3.4.97-v188-real-test')
+          gradle.write_text(s)
+          manifest=root/'app/src/main/AndroidManifest.xml'
+          manifest.write_text(manifest.read_text().replace('Portafoglio V187 Test','Portafoglio V188 Test'))
+          main=root/'app/src/main/java/it/portafoglio2026/v3/MainActivity.java'
+          main.write_text(main.read_text().replace('"V187 · "','"V188 · "'))
+          report=root/'app/src/main/java/it/portafoglio2026/v3/MonthlyReportActivity.java'
+          s=report.read_text()
+          anchor='LinearLayout note=panel("Note sui calcoli");'
+          assert s.count(anchor)==1
+          s=s.replace(anchor, '''if(y<Calendar.getInstance().get(Calendar.YEAR)&&broker.getSelectedItemPosition()==0&&category.getSelectedItemPosition()==0){
+              LinearLayout real=panel("Rendimento reale annuale · "+y);
+              android.content.SharedPreferences prefs=getSharedPreferences("annual_real",MODE_PRIVATE);
+              String saved=prefs.getString("annual_"+y,"");
+              if(!saved.isEmpty()){
+                  String[] values=saved.split(";");
+                  double n=Double.parseDouble(values[0]),i=Double.parseDouble(values[1]);
+                  line(real,String.format(Locale.ITALY,"Rendimento netto: %+.2f%% · Inflazione: %.2f%%",n,i));
+                  line(real,String.format(Locale.ITALY,"Rendimento reale: %+.2f%%",100*((1+n/100)/(1+i/100)-1)));
+                  line(real,"Dati manuali: verificare ISTAT NIC dicembre/dicembre.");
+              }else line(real,"Dati annuali non ancora inseriti.");
+              Button edit=button("Inserisci dati annuali verificati");real.addView(edit);
+              edit.setOnClickListener(v->{
+                  LinearLayout fields=column();EditText nominal=new EditText(this),inflation=new EditText(this);
+                  nominal.setHint("Rendimento netto annuale (%)");inflation.setHint("Inflazione NIC dicembre/dicembre (%)");
+                  for(EditText field:new EditText[]{nominal,inflation}){field.setInputType(12290);fields.addView(field);}
+                  new android.app.AlertDialog.Builder(this).setTitle("Dati annuali · "+y).setMessage("Inserire il rendimento netto corretto per versamenti e prelievi e il dato ISTAT definitivo.").setView(fields).setNegativeButton("Annulla",null).setPositiveButton("Salva",(dialog,which)->{
+                      try{double n=Double.parseDouble(nominal.getText().toString().replace(',','.')),i=Double.parseDouble(inflation.getText().toString().replace(',','.'));if(!Double.isFinite(n)||!Double.isFinite(i)||n< -100||i<= -100)throw new IllegalArgumentException();prefs.edit().putString("annual_"+y,n+";"+i).apply();render();}catch(Exception ex){Toast.makeText(this,"Valori non validi",Toast.LENGTH_LONG).show();}
+                  }).show();
+              });
+          }
+          '''+anchor)
+          report.write_text(s)
+          PY
+      - name: Compila APK test
+        working-directory: android-v187
+        run: gradle assembleDebug --no-daemon
+      - name: Verifica APK
+        run: |
+          APK=android-v187/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='it.portafoglio2026.v188.report' versionCode='188'"
+          mkdir -p release-v188
+          cp "$APK" release-v188/Portafoglio2026-V188-TEST.apk
+          (cd release-v188 && sha256sum Portafoglio2026-V188-TEST.apk > SHA256.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Portafoglio2026-V188-TEST-APK
+          path: release-v188/
+          if-no-files-found: error
