@@ -61,10 +61,10 @@ jobs:
                   for(int k=0;k<labels.length;k++){TextView label=text(labels[k],14,false);f.addView(label);inputs[k]=new EditText(this);inputs[k].setInputType(12290);f.addView(inputs[k]);}
                   ScrollView dialogScroll=new ScrollView(this);dialogScroll.addView(f);
                   new android.app.AlertDialog.Builder(this).setTitle("Rendimento annuale · Modified Dietz").setMessage("Patrimonio inclusivo di liquidita e titoli, al netto dei costi gia addebitati. Flussi esterni ponderati: somma dei singoli versamenti meno prelievi, moltiplicati per la frazione di anno residua. Inserire zero solo se verificato.").setView(dialogScroll).setNegativeButton("Annulla",null).setPositiveButton("Calcola",(d,w)->{
-                      try{double[] a=new double[inputs.length];for(int k=0;k<a.length;k++){a[k]=Double.parseDouble(inputs[k].getText().toString().trim().replace(',','.'));if(!Double.isFinite(a[k]))throw new IllegalArgumentException();}
-                      double base=a[0]+a[4];if(a[0]<0||a[1]<0||a[2]<0||a[3]<0||a[4]<-a[3]||a[4]>a[2]||base<=0||a[5]<=-100)throw new IllegalArgumentException();
-                      double n=100*(a[1]-a[0]-a[2]+a[3])/base;if(!Double.isFinite(n)||n< -100)throw new IllegalArgumentException();
-                      prefs.edit().putString("annual_"+y,n+";"+a[5]).putString("method_"+y,"Modified Dietz · dati inseriti manualmente").apply();render();
+                      try{double[] annualInputs=new double[inputs.length];for(int k=0;k<annualInputs.length;k++){annualInputs[k]=Double.parseDouble(inputs[k].getText().toString().trim().replace(',','.'));if(!Double.isFinite(annualInputs[k]))throw new IllegalArgumentException();}
+                      double base=annualInputs[0]+annualInputs[4];if(annualInputs[0]<0||annualInputs[1]<0||annualInputs[2]<0||annualInputs[3]<0||annualInputs[4]<-annualInputs[3]||annualInputs[4]>annualInputs[2]||base<=0||annualInputs[5]<=-100)throw new IllegalArgumentException();
+                      double n=100*(annualInputs[1]-annualInputs[0]-annualInputs[2]+annualInputs[3])/base;if(!Double.isFinite(n)||n< -100)throw new IllegalArgumentException();
+                      prefs.edit().putString("annual_"+y,n+";"+annualInputs[5]).putString("method_"+y,"Modified Dietz · dati inseriti manualmente").apply();render();
                       }catch(Exception ex){Toast.makeText(this,"Dati mancanti o non validi",Toast.LENGTH_LONG).show();}
                   }).show();
               });
