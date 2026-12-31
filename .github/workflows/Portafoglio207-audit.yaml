@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/Portafoglio207-audit.yaml'
       - 'v207/audit_tax.py'
+      - 'v207/audit_tax_detailed.py'
 permissions:
   contents: read
 
@@ -49,4 +50,4 @@ jobs:
       - name: Test interfaccia e sicurezza storico
         run: python3 v206/test_v206.py
       - name: Rileva percorsi fiscali e proventi
-        run: python3 v207/audit_tax.py
+        run: python3 v207/audit_tax_detailed.py
