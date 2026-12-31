@@ -1,4 +1,4 @@
-name: Portafoglio V203 - Rendimento reale annuale TEST
+name: Portafoglio V203 - Importazione Directa TEST
 on:
   workflow_dispatch:
   push:
