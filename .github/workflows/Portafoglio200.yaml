@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/Portafoglio198.yaml']
+    paths: ['.github/workflows/Portafoglio200.yaml']
 permissions:
   contents: read
 jobs:
