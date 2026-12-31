@@ -26,6 +26,7 @@ manifest.write_text(text, encoding="utf-8")
 
 text = main.read_text(encoding="utf-8")
 text = once(text, '"V205 · "', '"V206 · "', "main version")
+text = once(text, 'sectionTitle("Rendiconto e dati")', 'sectionTitle("Rendiconto")', "report section heading")
 text = once(text, 'heading("Importazioni estratti conto","Tutti i portafogli");',
             'heading("Importazioni","Documenti dei portafogli");', "hub heading")
 text = once(text,
