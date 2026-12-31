@@ -255,7 +255,7 @@ jobs:
                   .setMessage(String.format(java.util.Locale.ITALY,"%d titoli\\nTitoli: € %,.2f\\nLiquidità: € %,.2f\\nTotale: € %,.2f\\n\\nSalvare solo nello storico? Nessun saldo attuale sarà modificato.",snap.positions.size(),snap.securities,snap.cash,snap.total()))
                   .setNegativeButton("Annulla",null).setPositiveButton("Salva storico",(d,w)->{
                     StringBuilder details=new StringBuilder();
-                    for(DirectaPatrimonioParser.Position p:snap.positions)details.append(p.isin).append('|').append(p.name.replace("|"," ")).append('|').append(p.quantity).append('|').append(p.price).append('|').append(p.euroValue).append('\\n');
+                    for(DirectaPatrimonioParser.Position p:snap.positions)details.append(p.isin).append('|').append(p.name.replace("|"," ")).append('|').append(p.quantity).append('|').append(p.price).append('|').append(p.euroValue).append('\n');
                     String summary=String.format(java.util.Locale.ITALY,"%s · %d posizioni · € %,.2f",snap.date,snap.positions.size(),snap.total());
                     getSharedPreferences("directa_historical_snapshots",MODE_PRIVATE).edit().putString("snapshot_"+snap.date,details.toString()).putString("last_summary",summary).apply();
                     status.setText("Salvato nello storico: "+summary);
