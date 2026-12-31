@@ -230,8 +230,8 @@ jobs:
           import android.widget.*;
           import java.io.*;
           import java.nio.charset.StandardCharsets;
-          import org.apache.pdfbox.pdmodel.PDDocument;
-          import org.apache.pdfbox.text.PDFTextStripper;
+          import com.tom_roush.pdfbox.pdmodel.PDDocument;
+          import com.tom_roush.pdfbox.text.PDFTextStripper;
           public class PatrimonioImportActivity extends Activity {
             private TextView status;
             private static final int PICK=204;
@@ -271,12 +271,20 @@ jobs:
           manifest.write_text(m)
           main=root/'MainActivity.java'
           t=main.read_text()
-          # Add an entry point without changing the existing import flow.
-          anchor='setContentView('
-          assert anchor in t
-          # The import screen can also be opened via explicit app intent; add a persistent entry to the home view.
-          # A dedicated menu integration will be verified separately.
-          print('PatrimonioImportActivity registered; historical data isolated.')
+          # Existing portfolio importer remains available; add a dedicated,
+          # historical-only option for Directa without touching live holdings.
+          old='pendingImportPortfolio=broker;pendingDirectaImport=null;pendingStatementHash="";pendingStatementName="";openPortfolioStatement();'
+          assert t.count(old)==1, 'Import entry changed in MainActivity'
+          replacement='''pendingImportPortfolio=broker;pendingDirectaImport=null;pendingStatementHash="";pendingStatementName="";
+                  if("Directa".equalsIgnoreCase(db.getBrokerProfile(broker))||broker.toLowerCase(java.util.Locale.ITALY).contains("directa")){
+                      new AlertDialog.Builder(this).setTitle("Importazione Directa").setItems(
+                          new String[]{"Estratto conto / movimenti","Situazione patrimoniale (storico)"},
+                          (dialog,which)->{if(which==1)startActivity(new Intent(this,PatrimonioImportActivity.class));else openPortfolioStatement();}
+                      ).show();
+                  }else openPortfolioStatement();'''
+          t=t.replace(old,replacement)
+          main.write_text(t)
+          print('V204: import Directa historical entry added without replacing movement importer.')
           PY
       - name: Compila APK test
         working-directory: android-v187
