@@ -83,9 +83,13 @@ once('kpiValueColor("Tasse YTD",',
      "tax attribution label")
 assert s.count('kpiValueColor("Tasse mese",')==2, "month tax KPI anchors changed"
 s=s.replace('kpiValueColor("Tasse mese",','kpiValueColor("Tasse attribuite mese",')
-once('content.addView(summary);\n\n        LinkedHashMap<String,Double> groups=',
-     'content.addView(summary);\n        showFiscalAuditV207(broker);\n\n        LinkedHashMap<String,Double> groups=',
-     "add fiscal disclosure after income summary")
+start=s.index("    void showIncome(){")
+end=s.index("    void showIncomeMonth(",start)
+segment=s[start:end]
+old='content.addView(summary);\n\n        LinkedHashMap<String,Double> groups='
+new='content.addView(summary);\n        showFiscalAuditV207(broker);\n\n        LinkedHashMap<String,Double> groups='
+assert segment.count(old)==1, "income summary anchor changed"
+s=s[:start]+segment.replace(old,new)+s[end:]
 once("    void addFinancialHistorySection(){",
      "    void addFinancialHistorySection(){\n        showFiscalAuditV207(brokerFilter());",
      "add fiscal disclosure to financial history")
