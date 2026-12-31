@@ -1,0 +1,33 @@
+name: Portafoglio - Audit parser Directa V203
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/audit-directa-v203.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Esamina parser PDF e importazioni
+        run: |
+          python3 - <<'PY'
+          import pathlib,subprocess,yaml
+          steps=yaml.safe_load(pathlib.Path('.github/workflows/Portafoglio202.yaml').read_text())['jobs']['build']['steps']
+          subprocess.run(['bash','-e','-c',next(s['run'] for s in steps if s.get('name')=='Prepara sorgenti dalla V187')],check=True)
+          root=pathlib.Path('android-v187/app/src/main/java')
+          for p in root.rglob('*.java'):
+              t=p.read_text()
+              if any(x in t for x in ['class DirectaImport','Documento vuoto','isStatementImported','PDFTextStripper']):
+                  print('===FILE',p.name,'===')
+                  lines=t.splitlines()
+                  if 'MainActivity' in p.name:
+                      ranges=[(2650,2720)]
+                  else:
+                      ranges=[(1,min(len(lines),500))]
+                  for a,b in ranges:
+                      for i in range(a-1,min(b,len(lines))):
+                          print(str(i+1)+': '+lines[i][:1400])
+          PY
