@@ -1,0 +1,96 @@
+name: Portafoglio V207 - Storico e verifica fiscale TEST
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/Portafoglio207.yaml'
+      - 'v205/**'
+      - 'v206/**'
+      - 'v207/**'
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Prepara sorgenti funzionanti V204
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, yaml
+          workflow=yaml.safe_load(pathlib.Path('.github/workflows/Portafoglio204.yaml').read_text(encoding='utf-8'))
+          steps=workflow['jobs']['build']['steps']
+          expected=['Prepara sorgenti dalla V187','Correggi parser Directa in modalita conservativa','Integra importazione patrimoniale storica']
+          for name in expected:
+              matches=[step for step in steps if step.get('name')==name]
+              assert len(matches)==1,name
+              subprocess.run(['bash','-e','-c',matches[0]['run']],check=True)
+          PY
+      - name: Test recupero storico V204 e controlli V205
+        run: |
+          set -eu
+          mkdir -p /tmp/v205-tests
+          javac -encoding UTF-8 -d /tmp/v205-tests v205/DirectaSnapshotData.java v205/DirectaSnapshotDataTest.java
+          java -cp /tmp/v205-tests it.portafoglio2026.v3.DirectaSnapshotDataTest
+      - name: Integra elenco titoli e patrimonio storico V205
+        run: python3 v205/patch_v205.py
+      - name: Consolidamento sezioni importazioni V206
+        run: python3 v206/patch_v206.py
+      - name: Test interfaccia e sicurezza storico
+        run: python3 v206/test_v206.py
+      - name: Testa composizione patrimoniale e classi fiscali
+        run: |
+          set -eu
+          mkdir -p /tmp/v207-tests
+          javac -encoding UTF-8 -d /tmp/v207-tests v205/DirectaSnapshotData.java v207/HistoricalAssetGroups.java v207/HistoricalAssetGroupsTest.java v207/FiscalCostCategories.java v207/FiscalCostCategoriesTest.java
+          java -cp /tmp/v207-tests it.portafoglio2026.v3.HistoricalAssetGroupsTest
+          java -cp /tmp/v207-tests it.portafoglio2026.v3.FiscalCostCategoriesTest
+      - name: Integra patrimonio e revisione ritenute V207
+        run: |
+          python3 v207/patch_v207.py
+          python3 v207/patch_tax_v207.py
+      - name: Verifica invarianti V207
+        run: python3 v207/test_v207.py
+      - name: Compila APK test
+        working-directory: android-v187
+        run: gradle assembleDebug --no-daemon
+      - name: Firma permanente APK
+        env:
+          GPG_PASSPHRASE: ${{ secrets.PORTAFOGLIO_KEYSTORE_GPG_PASSPHRASE }}
+          KS_PASS: ${{ secrets.PORTAFOGLIO_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.PORTAFOGLIO_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PORTAFOGLIO_KEY_ALIAS }}
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, yaml
+          workflow=yaml.safe_load(pathlib.Path('.github/workflows/Portafoglio204.yaml').read_text(encoding='utf-8'))
+          matches=[s for s in workflow['jobs']['build']['steps'] if s.get('name')=='Firma permanente APK']
+          assert len(matches)==1
+          subprocess.run(['bash','-e','-c',matches[0]['run']],check=True)
+          PY
+      - name: Verifica APK V207 e firma
+        run: |
+          set -eu
+          APK=android-v187/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='it.portafoglio2026.v188.report' versionCode='207'"
+          mkdir -p release-v207
+          cp "$APK" release-v207/Portafoglio2026-V207-TEST.apk
+          (cd release-v207 && sha256sum Portafoglio2026-V207-TEST.apk > SHA256.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Portafoglio2026-V207-TEST-APK
+          path: release-v207/
+          if-no-files-found: error
