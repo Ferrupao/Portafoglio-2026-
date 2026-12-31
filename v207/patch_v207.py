@@ -31,7 +31,7 @@ s=one(s,
     '        render();',
     "system bar fits")
 s=one(s,
-    'scroll.setBackgroundColor(BG);\n        LinearLayout body=',
+    'scroll.setBackgroundColor(BG);\n        LinearLayout body =',
     'scroll.setBackgroundColor(BG);\n        scroll.setClipToPadding(true);\n'
     '        scroll.setOnApplyWindowInsetsListener((view,insets)->{\n'
     '            if(android.os.Build.VERSION.SDK_INT>=30){\n'
@@ -39,7 +39,7 @@ s=one(s,
     '                scroll.setPadding(0,bars.top,0,bars.bottom);\n'
     '            }else scroll.setPadding(0,insets.getSystemWindowInsetTop(),0,insets.getSystemWindowInsetBottom());\n'
     '            return insets;\n'
-    '        });\n        LinearLayout body=',
+    '        });\n        LinearLayout body =',
     "insets")
 s=one(s,
     '        line(body, "Elenco titoli · " + snapshot.positions.size(), 20, Color.WHITE, true, 24);',
