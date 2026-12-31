@@ -1,0 +1,35 @@
+name: Portafoglio - Audit sorgenti V198
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/audit-sorgenti-v198.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ricostruzione e inventario sorgenti
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, yaml, re
+          steps=yaml.safe_load(pathlib.Path('.github/workflows/Portafoglio198.yaml').read_text())['jobs']['build']['steps']
+          subprocess.run(['bash','-e','-c',next(s['run'] for s in steps if s.get('name')=='Prepara sorgenti dalla V187')],check=True)
+          root=pathlib.Path('android-v187/app/src')
+          for p in sorted(root.rglob('*')):
+              if p.is_file() and p.suffix in ('.java','.xml'):
+                  print(p, len(p.read_bytes()))
+          for p in sorted(root.rglob('*.java')):
+              if p.name not in ('MainActivity.java','MonthlyReportActivity.java','AppearanceTest.java','TealButtons.java'): continue
+              print('===',p.name,'===')
+              for i,l in enumerate(p.read_text().splitlines(),1):
+                  if re.search(r'Button|Rinomina|Archivia|Elimina|setBackground|setTheme|setTextColor|LayoutParams|@Test',l):
+                      print(str(i)+': '+l[:700])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audit-v198-sorgenti
+          path: android-v187/app/src/
+          if-no-files-found: error
