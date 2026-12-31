@@ -81,9 +81,8 @@ once('monthIncomplete?"Mese netto noto":"Mese netto"',
 once('kpiValueColor("Tasse YTD",',
      'kpiValueColor("Tasse attribuite YTD",',
      "tax attribution label")
-once('kpiValueColor("Tasse mese",',
-     'kpiValueColor("Tasse attribuite mese",',
-     "monthly tax attribution")
+assert s.count('kpiValueColor("Tasse mese",')==2, "month tax KPI anchors changed"
+s=s.replace('kpiValueColor("Tasse mese",','kpiValueColor("Tasse attribuite mese",')
 once('content.addView(summary);\n\n        LinkedHashMap<String,Double> groups=',
      'content.addView(summary);\n        showFiscalAuditV207(broker);\n\n        LinkedHashMap<String,Double> groups=',
      "add fiscal disclosure after income summary")
