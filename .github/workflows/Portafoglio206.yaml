@@ -1,12 +1,6 @@
 name: Portafoglio V206 - Importazioni unificate TEST
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/Portafoglio206.yaml'
-      - 'v205/**'
-      - 'v206/**'
 permissions:
   contents: read
 

@@ -1,11 +1,6 @@
 name: Portafoglio V205 - Patrimonio storico Directa TEST
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/Portafoglio205.yaml'
-      - 'v205/**'
 permissions:
   contents: read
 

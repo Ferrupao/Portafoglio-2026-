@@ -1,3 +1,4 @@
+# Build corrente: le versioni V205/V206 restano disponibili con avvio manuale.
 name: Portafoglio V207 - Storico e verifica fiscale TEST
 on:
   workflow_dispatch:
